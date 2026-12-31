@@ -1,0 +1,19 @@
+# Python 3.9 on Apple Silicon. Demucs 4.1 requires Python 3.10+, so this
+# pins 4.0.1, which still ships the htdemucs Hybrid Transformer model.
+torch==2.2.2
+torchaudio==2.2.2
+numpy==1.26.4
+
+demucs==4.1
+fastapi==0.115.6
+uvicorn==0.32.1
+python-multipart==0.0.12
+librosa==0.10.2.post1
+soundfile==0.12.1
+music21==8.3.0
+pretty_midi==0.2.10
+
+pytest==8.3.4
+httpx==0.27.2
+
+adtof-pytorch @ git+https://github.com/xavriley/ADTOF-pytorch.git
