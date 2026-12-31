@@ -2,31 +2,29 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
 import pretty_midi
 
 from app.grid import BEATS_PER_BAR, CLASSES, SLOTS_PER_BAR, Chart
 
-# Written pitch and notehead. Percussion clef displays these like a treble staff:
-# F4 bottom space (kick), A4 second space (tom), C5 middle (snare),
-# G5 top line (cymbal), B5 above the staff (hi-hat).
 # Explicit unpitched positions on the percussion staff:
-# kick F4, tom A4, snare C5, hi-hat G5, cymbal C6.
+# kick F4, tom A4, snare C5, hi-hat F5, cymbal G5.
 PITCHES: Dict[str, Tuple[str, str]] = {
     "kick": ("F4", "normal"),
     "tom": ("A4", "normal"),
     "snare": ("C5", "normal"),
-    "hihat": ("G5", "x"),
-    "cymbal": ("C6", "x"),
+    "hihat": ("F5", "x"),
+    "cymbal": ("G5", "x"),
 }
 
 PERCUSSION_POSITIONS: Dict[str, Tuple[str, int]] = {
     "kick": ("F", 4),
     "tom": ("A", 4),
     "snare": ("C", 5),
-    "hihat": ("G", 5),
-    "cymbal": ("C", 6),
+    "hihat": ("F", 5),
+    "cymbal": ("G", 5),
 }
 
 GM_PITCH: Dict[str, int] = {
@@ -107,6 +105,18 @@ def chart_to_score(chart: Chart, title: str = "Drums"):
 def write_musicxml(chart: Chart, path: str, title: str = "Drums") -> None:
     score = chart_to_score(chart, title=title)
     score.write("musicxml", fp=path)
+
+    # MusicXML rests may otherwise be placed by the renderer outside the percussion
+    # staff. Keep rests on the middle of the staff in both whole-measure and partial
+    # runs.
+    import re
+
+    output = Path(path)
+    xml = output.read_text(encoding="utf-8")
+    rest = "<rest><display-step>C</display-step><display-octave>5</display-octave></rest>"
+    xml = re.sub(r"<rest\s*/>", rest, xml)
+    xml = re.sub(r'<rest\s+measure="yes"\s*/>', rest.replace("<rest>", '<rest measure="yes">'), xml)
+    output.write_text(xml, encoding="utf-8")
 
 
 def write_midi(chart: Chart, path: str) -> None:

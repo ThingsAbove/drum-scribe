@@ -11,7 +11,7 @@
   <main>
     <header><div><p class="eyebrow">LOCAL TRANSCRIPTION</p><h1>Drum Scribe</h1></div><button id="print" class="ghost">Print / PDF</button></header>
 
-    <section class="card upload-card">
+    <section id="upload-card" class="card upload-card">
       <form id="upload-form">
         <label class="drop" for="file">
           <span class="drop-icon">♫</span>
@@ -36,10 +36,34 @@
       <div class="steps"><span data-stage="separate">Separate</span><span data-stage="transcribe">Transcribe</span><span data-stage="engrave">Engrave</span><span data-stage="done">Done</span></div>
     </section>
 
-    <section id="result" class="hidden">
+    <section id="result" class="hidden"><div class="result-actions"><button id="choose-another" class="ghost" type="button">Choose another song</button></div>
       <div class="card player-grid">
-        <div><label>Original mix</label><audio id="original" controls></audio></div>
-        <div><label>Drum stem</label><audio id="drums" controls></audio></div>
+        <div>
+          <label>Original mix</label>
+          <div class="custom-player" data-player="original">
+            <audio id="original"></audio>
+            <button class="player-play" type="button" aria-label="Play Original mix">▶</button>
+            <span class="player-time">0:00 / 0:00</span>
+            <input class="player-seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Original mix position" />
+            <select class="player-speed" aria-label="Original mix playback speed">
+              <option value="1">1.0x</option><option value="0.9">0.9x</option><option value="0.8">0.8x</option><option value="0.7">0.7x</option><option value="0.6">0.6x</option>
+            </select>
+            <input class="player-volume" type="range" min="0" max="1" value="1" step="0.05" aria-label="Original mix volume" />
+          </div>
+        </div>
+        <div>
+          <label>Drum stem</label>
+          <div class="custom-player" data-player="drums">
+            <audio id="drums"></audio>
+            <button class="player-play" type="button" aria-label="Play Drum stem">▶</button>
+            <span class="player-time">0:00 / 0:00</span>
+            <input class="player-seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Drum stem position" />
+            <select class="player-speed" aria-label="Drum stem playback speed">
+              <option value="1">1.0x</option><option value="0.9">0.9x</option><option value="0.8">0.8x</option><option value="0.7">0.7x</option><option value="0.6">0.6x</option>
+            </select>
+            <input class="player-volume" type="range" min="0" max="1" value="1" step="0.05" aria-label="Drum stem volume" />
+          </div>
+        </div>
       </div>
 
       <div class="card score-card">
@@ -63,6 +87,6 @@
       <p class="limit">Notation is limited to kick, snare, hi-hat, tom, and cymbal. It does not distinguish open/closed hi-hat, ride/crash, or tom positions.</p>
     </section>
   </main>
-  <script src="/app.js"></script>
+  <script src="/app.js?v=custom-playback-widget-1"></script>
 </body>
 </html>

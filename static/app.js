@@ -5,6 +5,8 @@ let osmd = null;
 let chart = null;
 let cursor = null;
 let lastBar = -1;
+let playbackFrame = null;
+let activePlayer = null;
 
 function setSensitivityInput(range, output) {
   range.addEventListener('input', () => output.textContent = Number(range.value).toFixed(2).replace(/0$/, '') + '×');
@@ -64,6 +66,7 @@ function updateStatus(job) {
 
 async function showResult(job) {
   $('#status').classList.add('hidden');
+  $('#upload-card').classList.add('hidden');
   $('#result').classList.remove('hidden');
   $('#score-title').textContent = job.title || 'Drums';
   $('#original').src = job.files.original;
@@ -77,40 +80,240 @@ async function showResult(job) {
 
   const xmlResponse = await fetch(job.files.musicxml);
   const xml = await xmlResponse.text();
-  if (!osmd) osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay('osmd', { autoResize: true, drawTitle: false, drawSubtitle: false });
+  if (!osmd) {
+    osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay('osmd', {
+      autoResize: true,
+      drawTitle: false,
+      drawSubtitle: false,
+      followCursor: true,
+      cursorOptions: { type: 0, color: '#1d5a42', alpha: 0.8, follow: true }
+    });
+  }
   await osmd.load(xml);
   osmd.render();
   if (typeof osmd.cursor !== 'undefined') {
     cursor = osmd.cursor;
     cursor.show();
   }
+  window.drumscribeOSMD = osmd;
+  window.drumscribeCursor = cursor;
   setupAudioCursor();
 }
 
 function setupAudioCursor() {
   const original = $('#original');
-  original.ontimeupdate = () => {
-    if (!chart || !chart.bar_starts) return;
+  const drums = $('#drums');
+  activePlayer = null;
+
+  if (cursor) {
+    try { cursor.hide(); } catch (_) {}
+  }
+
+  let highlight = null;
+  let highlightedBar = -1;
+
+  function highlightBar(barIndex) {
+    if (highlightedBar === barIndex) return;
+    highlightedBar = barIndex;
+
+    const svg = document.querySelector('#osmd svg');
+    if (!svg) return;
+
+    if (!highlight || highlight.ownerSVGElement !== svg) {
+      highlight = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      highlight.setAttribute('id', 'green-bar-highlight');
+      highlight.setAttribute('rx', '4');
+      highlight.setAttribute('fill', '#d9ef77');
+      highlight.setAttribute('fill-opacity', '0.72');
+      highlight.setAttribute('stroke', '#1d5a42');
+      highlight.setAttribute('stroke-width', '4');
+      svg.insertBefore(highlight, svg.firstChild);
+    }
+
+    const svgRect = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll('text')]
+      .filter((text) => /^\d+$/.test(text.textContent.trim()))
+      .map((text) => {
+        const rect = text.getBoundingClientRect();
+        return {
+          number: Number(text.textContent.trim()),
+          x: rect.left - svgRect.left,
+          y: rect.top - svgRect.top,
+        };
+      })
+      .sort((a, b) => a.number - b.number);
+
+    let label = labels.find((item) => item.number === barIndex + 1);
+    const shortScore = (chart?.bar_starts || []).length <= 12;
+    if (shortScore) label = null;
+    if (!label && labels.length && !shortScore) {
+      label = labels.reduce((closest, item) =>
+        Math.abs(item.number - (barIndex + 1)) < Math.abs(closest.number - (barIndex + 1))
+          ? item : closest,
+      labels[0]);
+    }
+
+    let x = 40;
+    let y = 40;
+    let width = 640;
+
+    if (label) {      y = label.y - 64;
+      x = label.x - 10;
+
+      const sameRow = labels
+        .filter((item) => Math.abs(item.y - label.y) < 40)
+        .sort((a, b) => a.number - b.number);
+      const next = sameRow.find((item) => item.number > label.number);
+
+      if (next) {
+        width = Math.max(80, next.x - label.x);
+      } else {
+        const rightBoundary = [...svg.querySelectorAll('rect')]
+          .map((rect) => rect.getBoundingClientRect())
+          .filter((rect) => rect.height > 35)
+          .filter((rect) => Math.abs((rect.top - svgRect.top) - (label.y - 6)) < 55)
+          .map((rect) => rect.right - svgRect.left)
+          .sort((a, b) => b - a)[0];
+        width = rightBoundary ? Math.max(80, rightBoundary - x) : 640;
+      }
+    } else {
+      const bars = chart ? (chart.bar_starts || []).length : 1;
+      width = 640 / Math.max(1, bars);
+      x = 40 + barIndex * width;
+    }
+
+    highlight.setAttribute('x', String(Math.max(40, x)));
+    highlight.setAttribute('y', String(Math.max(0, y)));
+    highlight.setAttribute('width', String(width));
+    highlight.setAttribute('height', '160');
+
+    try { highlight.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
+  }
+
+  function syncCursor(audio) {
+    if (!chart) return;
+
+    const elapsed = Number(audio.currentTime) || 0;
+    const starts = chart.bar_starts || [];
     let bar = 0;
-    for (let i = 0; i < chart.bar_starts.length; i++) {
-      if (chart.bar_starts[i] <= original.currentTime) bar = i;
+    for (let i = 0; i < starts.length; i++) {
+      if (starts[i] <= elapsed) bar = i;
       else break;
     }
-    if (bar !== lastBar) {
-      lastBar = bar;
-      $('#current-bar').textContent = `${bar + 1} of ${chart.bar_starts.length}`;
-      if (cursor) {
-        try {
-          cursor.reset();
-          for (let i = 0; i < bar; i++) {
-            for (let step = 0; step < 16; step++) cursor.next();
-          }
-          cursor.show();
-        } catch (_) {}
-      }
+
+    $('#current-bar').textContent = `${bar + 1} of ${starts.length}`;
+    highlightBar(bar);
+  }
+
+  function animateCursor(audio) {
+    syncCursor(audio);
+    if (!audio.paused && !audio.ended) {
+      playbackFrame = requestAnimationFrame(() => animateCursor(audio));
     }
-  };
+  }
+
+  function connectPlayer(audio) {
+    const other = audio === original ? drums : original;
+    audio.addEventListener('pointerdown', () => {
+      activePlayer = audio;
+    });
+    audio.addEventListener('focus', () => {
+      activePlayer = audio;
+    });
+    audio.addEventListener('play', () => {
+      activePlayer = audio;
+      other.pause();
+      if (playbackFrame) cancelAnimationFrame(playbackFrame);
+      animateCursor(audio);
+    });
+    audio.addEventListener('timeupdate', () => syncCursor(audio));
+    audio.addEventListener('pause', () => {
+      if (playbackFrame) cancelAnimationFrame(playbackFrame);
+      syncCursor(audio);
+    });
+    audio.addEventListener('seeked', () => syncCursor(audio));
+    audio.addEventListener('ended', () => syncCursor(audio));
+  }
+
+  highlightedBar = -1;
+  connectPlayer(original);
+  connectPlayer(drums);
+  syncCursor(original);
 }
+
+function formatPlayerTime(seconds) {
+  if (!Number.isFinite(seconds)) return '0:00';
+  const minutes = Math.floor(seconds / 60);
+  const remaining = Math.floor(seconds % 60);
+  return `${minutes}:${String(remaining).padStart(2, '0')}`;
+}
+
+document.querySelectorAll('.custom-player').forEach((player) => {
+  const audio = player.querySelector('audio');
+  const playButton = player.querySelector('.player-play');
+  const time = player.querySelector('.player-time');
+  const seek = player.querySelector('.player-seek');
+  const speed = player.querySelector('.player-speed');
+  const volume = player.querySelector('.player-volume');
+
+  playButton.addEventListener('click', () => {
+    if (audio.paused) audio.play().catch(() => {});
+    else audio.pause();
+  });
+  audio.addEventListener('play', () => { playButton.textContent = '❚❚'; });
+  audio.addEventListener('pause', () => { playButton.textContent = '▶'; });
+  audio.addEventListener('ended', () => { playButton.textContent = '▶'; });
+  audio.addEventListener('timeupdate', () => {
+    if (!seek.matches(':active') && Number.isFinite(audio.duration)) {
+      seek.value = String((audio.currentTime / audio.duration) * 100);
+    }
+    time.textContent = `${formatPlayerTime(audio.currentTime)} / ${formatPlayerTime(audio.duration)}`;
+  });
+  audio.addEventListener('loadedmetadata', () => {
+    time.textContent = `0:00 / ${formatPlayerTime(audio.duration)}`;
+  });
+  seek.addEventListener('input', () => {
+    if (Number.isFinite(audio.duration)) {
+      audio.currentTime = (Number(seek.value) / 100) * audio.duration;
+    }
+  });
+  speed.addEventListener('change', () => {
+    audio.playbackRate = Number(speed.value);
+  });
+  volume.addEventListener('input', () => {
+    audio.volume = Number(volume.value);
+  });
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+
+  const target = event.target;
+  if (target instanceof HTMLElement) {
+    const isEditable = target.isContentEditable
+      || target.tagName === 'INPUT'
+      || target.tagName === 'TEXTAREA'
+      || target.tagName === 'SELECT'
+      || target.tagName === 'BUTTON'
+      || target.tagName === 'A';
+    if (isEditable) return;
+  }
+
+  const player = activePlayer || $('#original');
+  if (!player) return;
+
+  if (event.code === 'Space') {
+    event.preventDefault();
+    if (player.paused || player.ended) {
+      player.play().catch(() => {});
+    } else {
+      player.pause();
+    }
+  } else if (event.key.toLowerCase() === 'b') {
+    event.preventDefault();
+    player.currentTime = Math.max(0, (Number(player.currentTime) || 0) - 5);
+  }
+});
 
 $('#requantize').addEventListener('click', async () => {
   if (!jobId) return;
@@ -127,3 +330,25 @@ $('#requantize').addEventListener('click', async () => {
 });
 
 $('#print').addEventListener('click', () => window.print());
+
+
+$('#choose-another').addEventListener('click', () => {
+  if (playbackFrame) cancelAnimationFrame(playbackFrame);
+  const original = $('#original');
+  const drums = $('#drums');
+  original.pause();
+  drums.pause();
+  original.removeAttribute('src');
+  drums.removeAttribute('src');
+  original.load();
+  drums.load();
+  $('#result').classList.add('hidden');
+  $('#status').classList.add('hidden');
+  $('#upload-card').classList.remove('hidden');
+  form.reset();
+  jobId = null;
+  chart = null;
+  cursor = null;
+  lastBar = -1;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});

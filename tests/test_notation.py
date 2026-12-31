@@ -16,10 +16,12 @@ def test_voice_split_and_pitches():
     assert PERCUSSION_POSITIONS["kick"] == ("F", 4)
     assert PERCUSSION_POSITIONS["snare"] == ("C", 5)
     assert PERCUSSION_POSITIONS["tom"] == ("A", 4)
-    assert PERCUSSION_POSITIONS["hihat"] == ("G", 5)
-    assert PERCUSSION_POSITIONS["cymbal"] == ("C", 6)
+    assert PERCUSSION_POSITIONS["hihat"] == ("F", 5)
+    assert PERCUSSION_POSITIONS["cymbal"] == ("G", 5)
     assert PITCHES["kick"][0] == "F4"
     assert PITCHES["hihat"][1] == "x"
+    assert PERCUSSION_POSITIONS["hihat"][1] <= 5
+    assert PERCUSSION_POSITIONS["cymbal"][1] <= 5
 
 
 def test_musicxml_and_midi_exports(tmp_path):
@@ -35,4 +37,5 @@ def test_musicxml_and_midi_exports(tmp_path):
     assert "<unpitched>" in xml_text
     assert "<display-step>F</display-step>" in xml_text
     assert "<pitch>" not in xml_text
+    assert "<display-step>C</display-step>" in xml_text
     assert midi.exists() and midi.stat().st_size > 0

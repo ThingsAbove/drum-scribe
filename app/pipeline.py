@@ -25,10 +25,11 @@ def torch_device() -> str:
         return _device
     import torch
 
-    if torch.backends.mps.is_available():
-        _device = "mps"
-    elif torch.cuda.is_available():
+    requested = os.environ.get("DRUMSCRIBE_DEVICE", "cpu").strip().lower()
+    if requested == "cuda" and torch.cuda.is_available():
         _device = "cuda"
+    elif requested == "mps" and torch.backends.mps.is_available():
+        _device = "mps"
     else:
         _device = "cpu"
     return _device
