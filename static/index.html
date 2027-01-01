@@ -9,7 +9,13 @@
 </head>
 <body>
   <main>
-    <header><div><p class="eyebrow">LOCAL TRANSCRIPTION</p><h1>Drum Scribe</h1></div><button id="print" class="ghost">Print / PDF</button></header>
+    <header>
+      <div><p class="eyebrow">LOCAL TRANSCRIPTION</p><h1>Drum Scribe</h1></div>
+      <div class="header-actions">
+        <button id="export-midi-header" class="ghost" type="button">Export Midi</button>
+        <button id="print" class="ghost">Print / PDF</button>
+      </div>
+    </header>
 
     <section id="upload-card" class="card upload-card">
       <form id="upload-form">
@@ -92,6 +98,6 @@
       <p class="limit">Notation is limited to kick, snare, hi-hat, tom, and cymbal. It does not distinguish open/closed hi-hat, ride/crash, or tom positions.</p>
     </section>
   </main>
-  <script src="/app.js?v=drum-controls-1"></script>
+  <script src="/app.js?v=midi-header-export-2"></script>
 </body>
 </html>

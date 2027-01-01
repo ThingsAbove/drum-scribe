@@ -80,12 +80,16 @@ async function showResult(job) {
   $('#download-wav').href = job.files.drums_export;
   const exportDrums = $('#export-drums');
   exportDrums.href = job.files.drums_export;
+  const exportMidiHeader = $('#export-midi-header');
+  exportMidiHeader.dataset.url = job.files.midi;
   const safeTitle = String(job.title || 'Drums')
     .replace(/[<>:"/\\|?*\x00-\x1F]/g, '-')
     .replace(/\s+/g, ' ')
     .trim();
   exportDrums.download = `${safeTitle || 'Drums'}-drums.flac`;
+  exportMidiHeader.dataset.filename = `${safeTitle || 'Drums'}-drums.mid`;
   $('#download-wav').download = exportDrums.download;
+  $('#download-midi').download = exportMidiHeader.download;
   chart = job.chart;
   $('#bpm').textContent = Math.round(chart.bpm);
   $('#bars').textContent = chart.bar_starts.length;
@@ -362,6 +366,31 @@ $('#requantize').addEventListener('click', async () => {
 });
 
 $('#print').addEventListener('click', () => window.print());
+
+$('#export-midi-header').addEventListener('click', async () => {
+  const button = $('#export-midi-header');
+  const url = button.dataset.url;
+  if (!url) return;
+
+  button.disabled = true;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Could not download the MIDI file');
+    const blob = await response.blob();
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = button.dataset.filename || 'drums.mid';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(downloadUrl);
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 
 $('#choose-another').addEventListener('click', () => {
