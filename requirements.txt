@@ -1,5 +1,4 @@
-# Python 3.9 on Apple Silicon. Demucs 4.1 requires Python 3.10+, so this
-# pins 4.0.1, which still ships the htdemucs Hybrid Transformer model.
+# Requires Python >= 3.11
 torch==2.2.2
 torchaudio==2.2.2
 numpy==1.26.4
