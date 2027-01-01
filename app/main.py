@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Dict, Optional
 
 import numpy as np
+import soundfile as sf
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -58,12 +59,21 @@ def process_job(job_id: str) -> None:
         directory = Path(job["directory"])
         source = Path(job["source"])
         drums = directory / "drums.wav"
+        no_drums = directory / "no-drums.wav"
         activations_path = directory / "activations.npy"
         chart_path = directory / "chart.json"
 
         try:
             set_job(job_id, stage="separate", progress="Loading HTDemucs and isolating drums")
-            separate_drums(source, drums, lambda message: set_job(job_id, progress=message))
+            separate_drums(
+                source,
+                drums,
+                lambda message: set_job(job_id, progress=message),
+                no_drums_destination=no_drums,
+            )
+            drums_flac = directory / "drums.flac"
+            drum_audio, sample_rate = sf.read(str(drums), always_2d=True)
+            sf.write(str(drums_flac), drum_audio, sample_rate, format="FLAC")
 
             set_job(job_id, stage="transcribe", progress="Loading ADTOF and transcribing hits")
             activations = transcribe_drums(drums, lambda message: set_job(job_id, progress=message))
@@ -181,7 +191,7 @@ def requantize(job_id: str, sensitivity: float = Form(1.0), bpm: Optional[str] =
 def job_file(job_id: str, name: str):
     if job_id not in jobs:
         raise HTTPException(status_code=404, detail="Job not found")
-    allowed = {"drums.wav", "drums.mid", "score.musicxml", "original.wav", "original.mp3", "original.flac", "original.ogg"}
+    allowed = {"drums.wav", "no-drums.wav", "drums.flac", "drums.mid", "score.musicxml", "original.wav", "original.mp3", "original.flac", "original.ogg"}
     if name not in allowed:
         raise HTTPException(status_code=404, detail="File not found")
     path = Path(jobs[job_id]["directory"]) / name
@@ -206,6 +216,8 @@ def public_job(job_id: str):
         "files": {
             "original": "/api/jobs/{}/files/{}".format(job_id, source.name),
             "drums": "/api/jobs/{}/files/drums.wav".format(job_id),
+            "no_drums": "/api/jobs/{}/files/no-drums.wav".format(job_id),
+            "drums_export": "/api/jobs/{}/files/drums.flac".format(job_id),
             "midi": "/api/jobs/{}/files/drums.mid".format(job_id),
             "musicxml": "/api/jobs/{}/files/score.musicxml".format(job_id),
         },

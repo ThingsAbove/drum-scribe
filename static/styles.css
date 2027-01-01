@@ -12,3 +12,6 @@
 .player-seek{flex:1;min-width:80px}
 .player-speed{height:32px;border:1px solid #c9c9c9;border-radius:6px;background:#fff;color:var(--ink);font-size:.78rem}
 .player-volume{width:70px}
+.player-export{height:32px;border:1px solid var(--line);border-radius:7px;background:white;color:var(--ink);padding:7px 9px;text-decoration:none;font-size:.78rem;font-weight:800;white-space:nowrap}
+.no-drums-toggle{display:flex!important;flex-direction:row!important;align-items:center;gap:5px;font-size:.75rem!important;white-space:nowrap;cursor:pointer}
+.no-drums-toggle input{width:16px;height:16px;margin:0}

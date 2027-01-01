@@ -109,8 +109,13 @@ def get_adtof():
         return _adtof
 
 
-def separate_drums(source: Path, destination: Path, on_progress: Optional[Progress] = None) -> None:
-    """Run HTDemucs directly and write the isolated drum stem."""
+def separate_drums(
+    source: Path,
+    destination: Path,
+    on_progress: Optional[Progress] = None,
+    no_drums_destination: Optional[Path] = None,
+) -> None:
+    """Run HTDemucs and write the drum stem plus an optional drum-stripped mix."""
     if on_progress:
         on_progress("Loading HTDemucs ({})".format(torch_device()))
     separator = get_separator()
@@ -162,8 +167,17 @@ def separate_drums(source: Path, destination: Path, on_progress: Optional[Progre
             device=device,
         )
 
-    drums = sources[0, model.sources.index("drums")].detach().cpu().numpy().T
+    drums_index = model.sources.index("drums")
+    drums = sources[0, drums_index].detach().cpu().numpy().T
     sf.write(str(destination), drums, model.samplerate)
+    if no_drums_destination is not None:
+        no_drums = sum(
+            sources[0, index].detach().cpu()
+            for index, name in enumerate(model.sources)
+            if name != "drums"
+        ).numpy().T
+        no_drums_destination.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(str(no_drums_destination), no_drums, model.samplerate)
 
 
 def transcribe_drums(drums_wav: Path, on_progress: Optional[Progress] = None) -> np.ndarray:

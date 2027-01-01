@@ -71,9 +71,21 @@ async function showResult(job) {
   $('#score-title').textContent = job.title || 'Drums';
   $('#original').src = job.files.original;
   $('#drums').src = job.files.drums;
+  const noDrumsToggle = $('#no-drums-toggle');
+  noDrumsToggle.checked = false;
+  noDrumsToggle.dataset.originalSrc = job.files.original;
+  noDrumsToggle.dataset.noDrumsSrc = job.files.no_drums;
   $('#download-xml').href = job.files.musicxml;
   $('#download-midi').href = job.files.midi;
-  $('#download-wav').href = job.files.drums;
+  $('#download-wav').href = job.files.drums_export;
+  const exportDrums = $('#export-drums');
+  exportDrums.href = job.files.drums_export;
+  const safeTitle = String(job.title || 'Drums')
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+  exportDrums.download = `${safeTitle || 'Drums'}-drums.flac`;
+  $('#download-wav').download = exportDrums.download;
   chart = job.chart;
   $('#bpm').textContent = Math.round(chart.bpm);
   $('#bars').textContent = chart.bar_starts.length;
@@ -285,6 +297,23 @@ document.querySelectorAll('.custom-player').forEach((player) => {
   });
 });
 
+const noDrumsToggle = $('#no-drums-toggle');
+noDrumsToggle.addEventListener('change', () => {
+  const original = $('#original');
+  const wasPlaying = !original.paused;
+  const position = Number(original.currentTime) || 0;
+  const playbackRate = original.playbackRate;
+  original.src = noDrumsToggle.checked
+    ? noDrumsToggle.dataset.noDrumsSrc
+    : noDrumsToggle.dataset.originalSrc;
+  original.load();
+  original.playbackRate = playbackRate;
+  original.addEventListener('loadedmetadata', () => {
+    original.currentTime = Math.min(position, Number.isFinite(original.duration) ? original.duration : position);
+    if (wasPlaying) original.play().catch(() => {});
+  }, { once: true });
+});
+
 document.addEventListener('keydown', (event) => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
 
@@ -312,6 +341,9 @@ document.addEventListener('keydown', (event) => {
   } else if (event.key.toLowerCase() === 'b') {
     event.preventDefault();
     player.currentTime = Math.max(0, (Number(player.currentTime) || 0) - 5);
+  } else if (event.key.toLowerCase() === 't') {
+    event.preventDefault();
+    player.currentTime = 0;
   }
 });
 

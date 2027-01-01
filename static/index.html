@@ -49,6 +49,10 @@
               <option value="1">1.0x</option><option value="0.9">0.9x</option><option value="0.8">0.8x</option><option value="0.7">0.7x</option><option value="0.6">0.6x</option>
             </select>
             <input class="player-volume" type="range" min="0" max="1" value="1" step="0.05" aria-label="Original mix volume" />
+            <label class="no-drums-toggle" title="Play the mix with drums removed">
+              <input id="no-drums-toggle" type="checkbox" />
+              <span>No drums</span>
+            </label>
           </div>
         </div>
         <div>
@@ -62,6 +66,7 @@
               <option value="1">1.0x</option><option value="0.9">0.9x</option><option value="0.8">0.8x</option><option value="0.7">0.7x</option><option value="0.6">0.6x</option>
             </select>
             <input class="player-volume" type="range" min="0" max="1" value="1" step="0.05" aria-label="Drum stem volume" />
+            <a id="export-drums" class="player-export" download aria-label="Export Drum stem FLAC" title="Export Drum stem FLAC">Export FLAC</a>
           </div>
         </div>
       </div>
@@ -83,10 +88,10 @@
         <button id="requantize" class="primary">Update score</button>
       </div>
 
-      <div class="downloads"><a id="download-xml" download>MusicXML</a><a id="download-midi" download>MIDI</a><a id="download-wav" download>Drum stem</a></div>
+      <div class="downloads"><a id="download-xml" download>MusicXML</a><a id="download-midi" download>MIDI</a><a id="download-wav" download>Drum stem FLAC</a></div>
       <p class="limit">Notation is limited to kick, snare, hi-hat, tom, and cymbal. It does not distinguish open/closed hi-hat, ride/crash, or tom positions.</p>
     </section>
   </main>
-  <script src="/app.js?v=custom-playback-widget-1"></script>
+  <script src="/app.js?v=drum-controls-1"></script>
 </body>
 </html>
