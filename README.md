@@ -39,6 +39,7 @@ HTDemucs downloads its roughly 80 MB checkpoint on the first separation. ADTOF u
 - GM drum MIDI and downloadable MusicXML
 - Sensitivity, tempo override, and 0–3 beat downbeat rotation controls
 - Browser print/PDF view
+- Playback Controls (Spacebar start/stop), (B jump back 5 seconds), (T go to top)
 
 ## Sensitivity slider
 
