@@ -4,13 +4,24 @@ A local FastAPI web app that separates drums with HTDemucs, transcribes five dru
 
 ## Setup
 
-Use the existing local environment:
+Use Python 3.14 on macOS and Windows. Do not reuse an older virtual environment:
 
 ```sh
+python3.14 -m venv .env
 source .env/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload
 ```
+
+Verify the environment before installing:
+
+```sh
+python --version
+python -m pip --version
+```
+
+Both commands must show Python 3.14 and its virtual-environment pip path.
 
 Open `http://127.0.0.1:8000`. The browser accepts WAV, MP3, FLAC, and OGG uploads.
 

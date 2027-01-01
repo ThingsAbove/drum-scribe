@@ -1,8 +1,19 @@
-# Requires Python >= 3.11
+# Requires Python >= 3.14
 
-torch==2.16.0
-torchaudio==2.11.1
-numpy==2.5.5
+# Windows/Python 3.14 package set.
+torch==2.16.0; sys_platform == "win32"
+torchaudio==2.11.1; sys_platform == "win32"
+numpy==2.5.5; sys_platform == "win32"
+
+# macOS package set.
+torch==2.14.1; sys_platform == "darwin"
+torchaudio==2.11.1; sys_platform == "darwin"
+numpy==2.2.6; sys_platform == "darwin"
+
+# Linux package set.
+torch==2.14.1; sys_platform == "linux"
+torchaudio==2.11.1; sys_platform == "linux"
+numpy==2.2.6; sys_platform == "linux"
 
 demucs==4.1.0
 fastapi==0.170.9
