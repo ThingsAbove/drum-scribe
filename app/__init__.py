@@ -1,0 +1,1 @@
+"""Drum Scribe application package."""

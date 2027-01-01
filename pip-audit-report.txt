@@ -1,0 +1,10 @@
+No known vulnerabilities found for fixable dependencies.
+
+1 vulnerability is currently unresolved upstream:
+Pillow CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): no fixed release is available.
+
+The audit is rerun with CVE-2026-137940 ignored until Pillow publishes a fix.
+
+Name          Skip Reason
+------------- ----------------------------------------------------------------------------
+adtof-pytorch Dependency not found on PyPI and could not be audited: adtof-pytorch (0.1.0)
