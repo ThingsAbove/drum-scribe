@@ -40,6 +40,16 @@ HTDemucs downloads its roughly 80 MB checkpoint on the first separation. ADTOF u
 - Sensitivity, tempo override, and 0–3 beat downbeat rotation controls
 - Browser print/PDF view
 
+## Sensitivity slider
+
+The Sensitivity slider controls how aggressively ADTOF peak detection identifies drum hits before they are quantized onto the 16th-note grid.
+
+- Lower values require stronger, more distinct hits and reduce the number of detected notes.
+- The default `1.0×` is a balanced starting point.
+- Higher values lower the detection thresholds, making the transcription more sensitive and potentially adding quieter or false hits.
+
+Use the Re-quantize sensitivity slider to adjust an existing transcription without re-running source separation.
+
 ## Notation limits
 
 The chart has only five classes: kick, snare, hi-hat, tom, and cymbal. It cannot distinguish open from closed hi-hats, ride from crash cymbals, or high/mid/floor toms.
