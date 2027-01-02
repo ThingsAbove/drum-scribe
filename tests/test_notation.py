@@ -38,4 +38,8 @@ def test_musicxml_and_midi_exports(tmp_path):
     assert "<display-step>F</display-step>" in xml_text
     assert "<pitch>" not in xml_text
     assert "<display-step>C</display-step>" in xml_text
+    assert "<rest" not in xml_text
+    assert "<type>" not in xml_text
+    assert "<dot" not in xml_text
+    assert "<beam>" not in xml_text
     assert midi.exists() and midi.stat().st_size > 0
