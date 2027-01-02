@@ -20,6 +20,8 @@ from app.grid import (
     peaks_from_activations,
     quantize_hits,
     choose_downbeat,
+    infer_time_signature,
+    infer_time_signature_changes,
 )
 from app.notation import hit_counts, write_midi, write_musicxml
 from app.pipeline import separate_drums, track_beats, transcribe_drums
@@ -104,7 +106,27 @@ def requantize_job(job_id: str) -> None:
     downbeat = choose_downbeat(beat_times, bpm, rotate)
 
     peaks = peaks_from_activations(activations, sensitivity=sensitivity)
-    chart = quantize_hits(peaks, bpm=bpm, downbeat=downbeat, duration=float(job["duration"]))
+    time_signature = infer_time_signature(
+        beat_times,
+        peaks=peaks,
+        bpm=bpm,
+        downbeat=downbeat,
+    )
+    time_signature_changes = infer_time_signature_changes(
+        beat_times,
+        peaks=peaks,
+        bpm=bpm,
+        downbeat=downbeat,
+        starting_signature=time_signature,
+    )
+    chart = quantize_hits(
+        peaks,
+        bpm=bpm,
+        downbeat=downbeat,
+        duration=float(job["duration"]),
+        time_signature=time_signature,
+        time_signature_changes=time_signature_changes,
+    )
 
     title = job.get("title") or "Drums"
     write_musicxml(chart, str(directory / "score.musicxml"), title=title)
@@ -116,6 +138,11 @@ def requantize_job(job_id: str) -> None:
         "downbeat": chart.downbeat,
         "duration": chart.duration,
         "bar_starts": chart.bar_starts(),
+        "time_signature": "{}/{}".format(chart.time_signature[0], chart.time_signature[1]),
+        "time_signature_changes": {
+            str(slot): "{}/{}".format(signature[0], signature[1])
+            for slot, signature in chart.time_signature_changes.items()
+        },
         "hit_counts": hit_counts(chart),
         "start_slot": chart.start_slot,
         "end_slot": chart.end_slot,

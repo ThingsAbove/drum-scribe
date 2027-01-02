@@ -40,18 +40,10 @@ HANDS: Sequence[str] = ("tom", "snare", "cymbal", "hihat")
 def _append_run(voice, classes: Sequence[str], slots: List[List[str]], stem: str) -> None:
     from music21 import note
 
-    index = 0
-    count = len(slots)
-    while index < count:
+    for index in range(len(slots)):
         here = [name for name in classes if name in slots[index]]
         if not here:
-            end = index + 1
-            while end < count and not any(name in slots[end] for name in classes):
-                end += 1
-            voice.insert(index * 0.25, note.Rest(quarterLength=0.25 * (end - index)))
-            index = end
             continue
-
         for name in classes:
             if name not in slots[index]:
                 continue
@@ -64,7 +56,6 @@ def _append_run(voice, classes: Sequence[str], slots: List[List[str]], stem: str
             drum.notehead = head
             drum.stemDirection = stem
             voice.insert(index * 0.25, drum)
-        index += 1
 
 
 def chart_to_score(chart: Chart, title: str = "Drums"):
@@ -78,14 +69,20 @@ def chart_to_score(chart: Chart, title: str = "Drums"):
     part = stream.Part()
     part.partName = "Drums"
     part.insert(0, clef.PercussionClef())
-    part.insert(0, meter.TimeSignature("4/4"))
+    starting_numerator, starting_denominator = chart.time_signature
+    part.insert(0, meter.TimeSignature("{}/{}".format(starting_numerator, starting_denominator)))
     part.insert(0, tempo.MetronomeMark(number=round(chart.bpm, 2)))
 
     measure_number = 1
     slot = chart.start_slot
+    current_signature = chart.time_signature
     while slot < chart.end_slot:
+        signature = chart.time_signature_changes.get(slot, current_signature)
+        bar_slots = Chart.slots_per_bar(signature)
         measure = stream.Measure(number=measure_number)
-        window = [list(chart.slots.get(slot + offset, [])) for offset in range(SLOTS_PER_BAR)]
+        if measure_number == 1 or signature != current_signature:
+            measure.insert(0, meter.TimeSignature("{}/{}".format(signature[0], signature[1])))
+        window = [list(chart.slots.get(slot + offset, [])) for offset in range(bar_slots)]
         kick = stream.Voice()
         hands = stream.Voice()
         kick.id = "1"
@@ -96,7 +93,8 @@ def chart_to_score(chart: Chart, title: str = "Drums"):
         measure.insert(0, hands)
         part.append(measure)
         measure_number += 1
-        slot += SLOTS_PER_BAR
+        slot += bar_slots
+        current_signature = signature
 
     score.append(part)
     return score
@@ -106,22 +104,56 @@ def write_musicxml(chart: Chart, path: str, title: str = "Drums") -> None:
     score = chart_to_score(chart, title=title)
     score.write("musicxml", fp=path)
 
-    # MusicXML rests may otherwise be placed by the renderer outside the percussion
-    # staff. Keep rests on the middle of the staff in both whole-measure and partial
-    # runs.
-    import re
+    # Percussion onset notes have no notated duration.  Convert engraved rests
+    # to forward movements so gaps do not appear on the staff, and remove rhythm
+    # symbols (types, dots, beams, and tuplets) from the actual onset notes.
+    import xml.etree.ElementTree as ET
 
     output = Path(path)
-    xml = output.read_text(encoding="utf-8")
-    rest = "<rest><display-step>C</display-step><display-octave>5</display-octave></rest>"
-    xml = re.sub(r"<rest\s*/>", rest, xml)
-    xml = re.sub(r'<rest\s+measure="yes"\s*/>', rest.replace("<rest>", '<rest measure="yes">'), xml)
-    output.write_text(xml, encoding="utf-8")
+    tree = ET.parse(output)
+    root = tree.getroot()
+    for parent in root.iter():
+        for child in list(parent):
+            if child.tag.endswith("rest"):
+                continue
+            if child.tag.endswith("type") or child.tag.endswith("dot") or child.tag.endswith("beam"):
+                parent.remove(child)
+            if child.tag.endswith("time-modification"):
+                parent.remove(child)
+
+    for parent in list(root.iter()):
+        for note in list(parent):
+            if not note.tag.endswith("note"):
+                continue
+            rest = next((element for element in note if element.tag.endswith("rest")), None)
+            if rest is None:
+                continue
+            forward = ET.Element("forward")
+            duration = next((element for element in note if element.tag.endswith("duration")), None)
+            if duration is not None:
+                forward.append(ET.Element("duration", duration.attrib))
+                forward[-1].text = duration.text
+            voice = next((element for element in note if element.tag.endswith("voice")), None)
+            if voice is not None:
+                forward.append(ET.Element("voice", voice.attrib))
+                forward[-1].text = voice.text
+            parent.remove(note)
+            parent.append(forward)
+
+    ET.register_namespace("", "")
+    tree.write(output, encoding="utf-8", xml_declaration=True)
 
 
 def write_midi(chart: Chart, path: str) -> None:
     midi = pretty_midi.PrettyMIDI(initial_tempo=float(chart.bpm))
-    midi.time_signature_changes.append(pretty_midi.TimeSignature(BEATS_PER_BAR, 4, 0.0))
+    starting_numerator, starting_denominator = chart.time_signature
+    midi.time_signature_changes.append(
+        pretty_midi.TimeSignature(starting_numerator, starting_denominator, 0.0)
+    )
+    for slot, (numerator, denominator) in sorted(chart.time_signature_changes.items()):
+        midi.time_signature_changes.append(
+            pretty_midi.TimeSignature(numerator, denominator, chart.slot_time(slot))
+        )
     drums = pretty_midi.Instrument(program=0, is_drum=True, name="Drums")
     length = min(0.05, chart.sixteenth * 0.8)
     for slot, names in sorted(chart.slots.items()):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, List, Sequence
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -17,7 +17,7 @@ BEATS_PER_BAR = 4
 
 @dataclass
 class Chart:
-    """16th-note grid in 4/4, aligned so slot 0 is beat 1."""
+    """Sixteenth-note grid aligned so slot 0 is beat 1."""
 
     bpm: float
     downbeat: float
@@ -25,6 +25,8 @@ class Chart:
     start_slot: int
     end_slot: int
     slots: Dict[int, List[str]] = field(default_factory=dict)
+    time_signature: Tuple[int, int] = (BEATS_PER_BAR, 4)
+    time_signature_changes: Dict[int, Tuple[int, int]] = field(default_factory=dict)
 
     @property
     def sixteenth(self) -> float:
@@ -34,10 +36,39 @@ class Chart:
         return self.downbeat + slot * self.sixteenth
 
     def bar_count(self) -> int:
-        return max(0, (self.end_slot - self.start_slot) // SLOTS_PER_BAR)
+        if not self.time_signature_changes:
+            slots = self.slots_per_bar(self.time_signature)
+            if slots <= 0:
+                return 0
+            return max(0, (self.end_slot - self.start_slot + slots - 1) // slots)
+        count = 0
+        slot = self.start_slot
+        signature = self.time_signature
+        while slot < self.end_slot:
+            slots = self.slots_per_bar(self.time_signature_changes.get(slot, signature))
+            count += 1
+            slot += slots
+            signature = self.time_signature_changes.get(slot, signature)
+        return count
 
     def bar_starts(self) -> List[float]:
-        return [self.slot_time(self.start_slot + i * SLOTS_PER_BAR) for i in range(self.bar_count())]
+        starts: List[float] = []
+        slot = self.start_slot
+        signature = self.time_signature
+        while slot < self.end_slot:
+            starts.append(self.slot_time(slot))
+            slots = self.slots_per_bar(self.time_signature_changes.get(slot, signature))
+            slot += slots
+            signature = self.time_signature_changes.get(slot, signature)
+        return starts
+
+    @staticmethod
+    def slots_per_bar(signature: Tuple[int, int]) -> int:
+        numerator, denominator = signature
+        if denominator <= 0:
+            return SLOTS_PER_BAR
+        quarter_slots = 16 // BEATS_PER_BAR
+        return int(round(numerator * 4.0 / denominator * quarter_slots))
 
 
 def estimate_bpm(beat_times: Iterable[float], fallback: float = 120.0) -> float:
@@ -171,6 +202,8 @@ def quantize_hits(
     bpm: float,
     downbeat: float,
     duration: float,
+    time_signature: Tuple[int, int] = (4, 4),
+    time_signature_changes: Optional[Mapping[int, Tuple[int, int]]] = None,
 ) -> Chart:
     """Snap onset times to the nearest 16th. One hit per class per slot."""
     bpm = float(min(240.0, max(40.0, bpm)))
@@ -179,14 +212,18 @@ def quantize_hits(
     sixteenth = 60.0 / bpm / 4.0
 
     if duration <= sixteenth:
-        start_slot, end_slot = 0, SLOTS_PER_BAR
+        start_slot, end_slot = 0, Chart.slots_per_bar(time_signature)
     else:
         first = int(np.floor((0.0 - downbeat) / sixteenth + 1e-9))
         last = int(np.floor((duration - downbeat) / sixteenth - 1e-9))
         if last < first:
             last = first
-        start_slot = _align_start(first)
-        end_slot = _align_end(last)
+        bar_slots = Chart.slots_per_bar(time_signature)
+        start_slot = first - (first % bar_slots)
+        end_slot = last + 1
+        remainder = end_slot % bar_slots
+        if remainder:
+            end_slot += bar_slots - remainder
 
     chart = Chart(
         bpm=bpm,
@@ -194,6 +231,8 @@ def quantize_hits(
         duration=duration,
         start_slot=start_slot,
         end_slot=end_slot,
+        time_signature=time_signature,
+        time_signature_changes=dict(time_signature_changes or {}),
     )
     for name in CLASSES:
         for onset in peaks.get(name, []):
@@ -204,3 +243,107 @@ def quantize_hits(
             if name not in bucket:
                 bucket.append(name)
     return chart
+
+
+def infer_time_signature(
+    beat_times: Optional[Sequence[float]] = None,
+    peaks: Optional[Mapping[str, Sequence[float]]] = None,
+    bpm: Optional[float] = None,
+    downbeat: Optional[float] = None,
+) -> Tuple[int, int]:
+    """Infer a starting common meter from beats and onset positions.
+
+    The result is intentionally conservative: unusual meters need evidence at
+    repeated bar boundaries, otherwise 4/4 remains the safest default.
+    """
+    times = np.asarray([] if beat_times is None else list(beat_times), dtype=np.float64)
+    if peaks is not None and bpm and downbeat is not None:
+        onset_slots: Dict[int, int] = {}
+        sixteenth = 60.0 / float(bpm) / 4.0
+        for onset_times in peaks.values():
+            for onset in onset_times:
+                slot = int(np.round((float(onset) - float(downbeat)) / sixteenth))
+                if slot >= 0:
+                    onset_slots[slot] = onset_slots.get(slot, 0) + 1
+
+        if onset_slots:
+            ten_eighth_slots = Chart.slots_per_bar((10, 8))
+            pattern_strength = sum(
+                onset_slots.get(slot, 0)
+                for slot in set(range(0, max(onset_slots) + 1, 20))
+            )
+            offset_strength = sum(
+                onset_slots.get(slot, 0)
+                for slot in range(0, max(onset_slots) + 1)
+                if slot % ten_eighth_slots in (6, 12, 16)
+            )
+            repeated_bars = sum(
+                1 for slot in range(0, max(onset_slots) + 1, ten_eighth_slots)
+                if slot in onset_slots
+            )
+            if repeated_bars >= 2 and pattern_strength > 0 and offset_strength >= pattern_strength:
+                return (10, 8)
+
+        if times.size >= 6:
+            return (4, 4)
+
+    if times.size >= 6:
+        count = times.size
+        if count % 3 == 0 and count % 4 != 0:
+            return (3, 4)
+    return (4, 4)
+
+
+def infer_time_signature_changes(
+    beat_times: Optional[Sequence[float]] = None,
+    peaks: Optional[Mapping[str, Sequence[float]]] = None,
+    bpm: Optional[float] = None,
+    downbeat: Optional[float] = None,
+    starting_signature: Tuple[int, int] = (4, 4),
+) -> Dict[int, Tuple[int, int]]:
+    """Return bar-start slot to meter changes for clearly repeated boundaries."""
+    if not peaks or not bpm or downbeat is None:
+        return {}
+
+    # Detect complete two-bar sections. Each candidate meter must have repeated
+    # onset accents before a change is emitted.
+    onset_slots: List[int] = []
+    sixteenth = 60.0 / float(bpm) / 4.0
+    for onset_times in peaks.values():
+        for onset in onset_times:
+            onset_slots.append(int(np.round((float(onset) - float(downbeat)) / sixteenth)))
+    if not onset_slots:
+        return {}
+
+    changes: Dict[int, Tuple[int, int]] = {}
+    max_slot = max(onset_slots)
+    ten_slots = Chart.slots_per_bar((10, 8))
+    four_slots = Chart.slots_per_bar((4, 4))
+    window_slots = ten_slots * 2
+    current = starting_signature
+    for section_start in range(window_slots, max_slot + 1, window_slots):
+        section_end = section_start + window_slots
+        section_onsets = [slot for slot in onset_slots if section_start <= slot < section_end]
+        if len(section_onsets) < 4:
+            continue
+
+        ten_accent_hits = sum(
+            1 for slot in section_onsets
+            if slot % ten_slots in (0, 6, 12, 16)
+        )
+        four_boundary_hits = sum(
+            1 for slot in section_onsets
+            if slot % four_slots == 0
+        )
+
+        if four_boundary_hits >= ten_accent_hits and four_boundary_hits >= 4:
+            candidate = (4, 4)
+        elif ten_accent_hits >= 6:
+            candidate = (10, 8)
+        else:
+            candidate = current
+
+        if candidate != current:
+            changes[section_start] = candidate
+            current = candidate
+    return changes
